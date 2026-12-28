@@ -4543,7 +4543,7 @@ class Superman_Links_API {
      * runs wp_kses_post over every string in the decoded tree. Every plugin
      * request runs as user 0, so each write removed every <iframe>, <svg>,
      * <script> and <form> held in an html widget. A Page Builder map arrived
-     * as html "" (draft 3012 on supermanservices.ca, 2026-12-27). A link
+     * as html "" on a client site (2026-12-27). A link
      * insert or a restore re-saves the whole page through the same filter.
      *
      * The data is the CRM's own sanitized output, the page's existing data
