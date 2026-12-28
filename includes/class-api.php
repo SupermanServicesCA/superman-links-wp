@@ -2279,7 +2279,7 @@ class Superman_Links_API {
         $backup = $is_new ? null : $this->snapshot_before_write($post_id, 'elementor_template_update');
 
         // Update Elementor meta
-        update_post_meta($post_id, '_elementor_data', wp_slash($elementor_json));
+        $this->update_elementor_meta_unfiltered($post_id, '_elementor_data', wp_slash($elementor_json));
         update_post_meta($post_id, '_elementor_edit_mode', 'builder');
         update_post_meta($post_id, '_elementor_template_type', $template_type);
         update_post_meta($post_id, '_elementor_version', ELEMENTOR_VERSION);
@@ -2287,7 +2287,7 @@ class Superman_Links_API {
         // Update page settings if provided
         if (!empty($page_settings)) {
             $settings_json = is_array($page_settings) ? wp_json_encode($page_settings) : $page_settings;
-            update_post_meta($post_id, '_elementor_page_settings', wp_slash($settings_json));
+            $this->update_elementor_meta_unfiltered($post_id, '_elementor_page_settings', wp_slash($settings_json));
         }
 
         // Apply SEO data if provided
@@ -4256,7 +4256,7 @@ class Superman_Links_API {
             ));
             return false;
         }
-        update_post_meta($post_id, '_elementor_data', wp_slash($json));
+        $this->update_elementor_meta_unfiltered($post_id, '_elementor_data', wp_slash($json));
         $this->regenerate_elementor_css($post_id);
         return true;
     }
@@ -4533,6 +4533,51 @@ class Superman_Links_API {
      *
      * tests/test-backups.php case 8 counts the kses calls; case 13 covers rel.
      */
+    /**
+     * update_post_meta() with unfiltered_html granted for that one call.
+     * Every _elementor_data and _elementor_page_settings write goes through it.
+     *
+     * Since Elementor 4.2.1, modules/wp-rest/classes/elementor-post-meta.php
+     * registers a sanitize_callback on _elementor_data. It returns the value
+     * untouched only when current_user_can('unfiltered_html'); otherwise it
+     * runs wp_kses_post over every string in the decoded tree. Every plugin
+     * request runs as user 0, so each write removed every <iframe>, <svg>,
+     * <script> and <form> held in an html widget. A Page Builder map arrived
+     * as html "" (draft 3012 on supermanservices.ca, 2026-12-27). A link
+     * insert or a restore re-saves the whole page through the same filter.
+     *
+     * The data is the CRM's own sanitized output, the page's existing data
+     * (link writes), or a snapshot of it (restore). An admin saving in the
+     * editor skips the filter the same way.
+     *
+     * The grant is map_meta_cap -> ['exist'], as InstaWP does it
+     * (instawp-connect PR #559): on multisite map_meta_cap returns
+     * do_not_allow, which a user_has_cap filter cannot undo. It is removed in
+     * finally. A site that sets DISALLOW_UNFILTERED_HTML keeps the filter.
+     * tests/test-elementor-meta-unfiltered.php covers it.
+     */
+    private function update_elementor_meta_unfiltered($post_id, $meta_key, $slashed_value) {
+        $grant = !(defined('DISALLOW_UNFILTERED_HTML') && DISALLOW_UNFILTERED_HTML);
+        if ($grant) {
+            add_filter('map_meta_cap', [$this, 'grant_unfiltered_html_cap'], PHP_INT_MAX, 2);
+        }
+        try {
+            return update_post_meta($post_id, $meta_key, $slashed_value);
+        } finally {
+            if ($grant) {
+                remove_filter('map_meta_cap', [$this, 'grant_unfiltered_html_cap'], PHP_INT_MAX);
+            }
+        }
+    }
+
+    /**
+     * map_meta_cap callback for update_elementor_meta_unfiltered() only. It is
+     * attached for the length of one update_post_meta() call.
+     */
+    public function grant_unfiltered_html_cap($caps, $cap) {
+        return $cap === 'unfiltered_html' ? ['exist'] : $caps;
+    }
+
     private function with_content_filters_detached(callable $fn) {
         $kses_detached = false;
         $rel_priority = false;
@@ -4824,7 +4869,7 @@ class Superman_Links_API {
             }
             $value = get_metadata('post', $revision_id, $meta_key, true);
             if ((is_string($value) && $value !== '') || (is_array($value) && !empty($value))) {
-                update_post_meta($post_id, $meta_key, wp_slash($value));
+                $this->update_elementor_meta_unfiltered($post_id, $meta_key, wp_slash($value));
             }
         }
 
@@ -4869,7 +4914,7 @@ class Superman_Links_API {
             $writable = (is_string($value) && $value !== '')
                 || ($meta_key === '_elementor_page_settings' && is_array($value) && !empty($value));
             if ($writable) {
-                update_post_meta($post_id, $meta_key, wp_slash($value));
+                $this->update_elementor_meta_unfiltered($post_id, $meta_key, wp_slash($value));
             } elseif (metadata_exists('post', $post_id, $meta_key)) {
                 delete_post_meta($post_id, $meta_key);
             }
@@ -5409,7 +5454,7 @@ class Superman_Links_API {
         if ($json === false) {
             return false;
         }
-        update_post_meta($post_id, '_elementor_data', wp_slash($json));
+        $this->update_elementor_meta_unfiltered($post_id, '_elementor_data', wp_slash($json));
         update_post_meta($post_id, '_elementor_edit_mode', 'builder');
         if (defined('ELEMENTOR_VERSION')) {
             update_post_meta($post_id, '_elementor_version', ELEMENTOR_VERSION);
