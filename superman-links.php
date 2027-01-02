@@ -24,11 +24,16 @@ require_once SUPERMAN_LINKS_PLUGIN_DIR . 'includes/class-webhook.php';
 require_once SUPERMAN_LINKS_PLUGIN_DIR . 'includes/class-updater.php';
 require_once SUPERMAN_LINKS_PLUGIN_DIR . 'includes/class-review-widget.php';
 require_once SUPERMAN_LINKS_PLUGIN_DIR . 'includes/class-theme-colors.php';
+require_once SUPERMAN_LINKS_PLUGIN_DIR . 'includes/supabase-key.php';
 
 /**
  * Initialize the plugin
  */
 function superman_links_init() {
+    // Before the webhook class reads the option in its constructor. Replaces the
+    // legacy anon JWT on sites that activated before 2027 (includes/supabase-key.php).
+    superman_links_migrate_supabase_key();
+
     // Initialize settings
     new Superman_Links_Settings();
 
@@ -82,7 +87,7 @@ function superman_links_activate() {
 
     // Set webhook config (stored in DB, not in source code)
     update_option('superman_links_webhook_url', base64_decode('aHR0cHM6Ly93aXJudHNranV1dnFrdnFic2ttYi5zdXBhYmFzZS5jby9mdW5jdGlvbnMvdjEvd29yZHByZXNzLXdlYmhvb2s='));
-    update_option('superman_links_supabase_key', base64_decode('ZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKemRYQmhZbUZ6WlNJc0luSmxaaUk2SW5kcGNtNTBjMnRxZFhWMmNXdDJjV0p6YTIxaUlpd2ljbTlzWlNJNkltRnViMjRpTENKcFlYUWlPakUzTmpRNU56RTNPVGdzSW1WNGNDSTZNakE0TURVME56YzVPSDAueERkSXlWczNtTTgyY3ZjMDF1Rld4c1Y1Si1BSXQ4Wk5HSkU3WG1YZ0NCUQ=='));
+    update_option('superman_links_supabase_key', SUPERMAN_LINKS_SUPABASE_PUBLISHABLE_KEY);
 
     // If we just minted a FRESH key, notify the CRM immediately so the drift is
     // loud, not silent. WP routes a mint into an absent option through add_option
